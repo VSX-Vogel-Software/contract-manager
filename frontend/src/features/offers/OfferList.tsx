@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, gql } from '@apollo/client'
@@ -16,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { useDebouncedUrlParam, usePersistedUrlParam, useUrlIntParam } from '@/lib/useUrlParam'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { MobileCard, MobileCardList } from '@/components/MobileCard'
 import { MobileSortControl } from '@/components/MobileSortControl'
@@ -108,18 +107,35 @@ function StatusBadge({ status, isExpired }: { status: string; isExpired: boolean
   )
 }
 
+// "all" steht in der URL fuer "alle Status" (leer = zuletzt gewaehlter Filter)
+const STATUS_URL_VALUES = ['all', 'draft', 'sent', 'accepted', 'rejected', 'cancelled'] as const
+const SORT_FIELDS = ['', 'offerNumber', 'customerName', 'offerDate', 'validUntil', 'totalGross'] as const
+const SORT_ORDERS = ['asc', 'desc'] as const
+
 export function OfferList() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = usePersistedState<string>('cm:offerList:status', '')
-  const [page, setPage] = useState(1)
-  const [sortField, setSortField] = usePersistedState<string | null>('cm:offerList:sortField', null)
-  const [sortOrder, setSortOrder] = usePersistedState<'asc' | 'desc'>('cm:offerList:sortOrder', 'desc')
+  // Suche, Status, Seite und Sortierung in der URL (?q=&status=&page=&sort=&order=), teilbar als Link.
+  // In der URL steht die entprellte Suche (ohne neuen Verlaufseintrag je Tastendruck).
+  const [search, setSearch, debouncedSearch] = useDebouncedUrlParam('q')
+  const [statusParam, setStatusParam] = usePersistedUrlParam<string>('status', 'cm:offerList:status', 'all', {
+    allowed: STATUS_URL_VALUES,
+  })
+  const statusFilter = statusParam === 'all' ? '' : statusParam
+  const setStatusFilter = (status: string) => setStatusParam(status === '' ? 'all' : status)
+  const [page, setPage] = useUrlIntParam('page', 1)
+  const [sortFieldParam, setSortFieldParam] = usePersistedUrlParam<string>('sort', 'cm:offerList:sortField', '', {
+    allowed: SORT_FIELDS,
+  })
+  const sortField: string | null = sortFieldParam || null
+  const setSortField = (field: string | null) => setSortFieldParam(field ?? '')
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<'asc' | 'desc'>('order', 'cm:offerList:sortOrder', 'desc', {
+    allowed: SORT_ORDERS,
+  })
 
   const { data, loading } = useQuery(OFFERS_QUERY, {
     variables: {
-      search: search || null,
+      search: debouncedSearch || null,
       status: statusFilter || null,
       sortBy: sortField,
       sortOrder: sortField ? sortOrder : null,

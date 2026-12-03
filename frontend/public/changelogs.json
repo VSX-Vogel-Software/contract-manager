@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.46.0",
+    "date": "2026-12-03",
+    "title": "Suchen und Filter als Link teilbar, Vertragssuche findet PO-, AB- und Angebotsnummern",
+    "description": "Suche, Filter, Sortierung und Seite der Listen stehen jetzt in der Adresszeile. Ein kopierter Link öffnet genau dieselbe Ansicht, Zurück und Vor im Browser funktionieren. Die Vertragssuche findet eine Bestellnummer auch mit vorangestelltem „PO“ und durchsucht zusätzlich AB- und Angebotsnummer.",
+    "type": "feature",
+    "details": [
+      "Verträge: /contracts?q=PO%202026008 sucht direkt, dazu status, page, sort und order",
+      "Vertragssuche: „PO 2026008“, „PO-2026008“ und „2026008“ finden dieselbe Bestellnummer; neu durchsucht werden AB-Nummer und Angebotsnummer",
+      "Ebenso als Link teilbar: Kunden, Produkte, Rechnungen, Angebote, Projekte, Auditlog, Banking (Buchungen und Gegenparteien) und Eingangsrechnungen",
+      "Ohne Angabe in der Adresse gilt wie bisher die zuletzt gewählte Sortierung bzw. der zuletzt gewählte Filter"
+    ]
+  },
+  {
     "version": "2.45.1",
     "date": "2026-10-20",
     "title": "Fehlzeiten: Kind krank zählt zu Krank mit/ohne AU",

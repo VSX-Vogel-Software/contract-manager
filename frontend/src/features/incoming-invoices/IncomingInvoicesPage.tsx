@@ -21,7 +21,7 @@ import {
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator,
 } from '@/components/ui/command'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { isIsoDate, useDebouncedUrlParam, usePersistedUrlParam, useUrlBoolParam, useUrlIntParam, useUrlParam } from '@/lib/useUrlParam'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { IncomingInvoiceDetail } from './IncomingInvoiceDetail'
 import { MobileCard, MobileCardList } from '@/components/MobileCard'
@@ -88,24 +88,33 @@ const RETRIGGER_EXTRACTION = gql`
 
 // --- Component ---
 
+const STATUS_FILTERS = ['all', 'review', 'ready', 'done'] as const
+// Alte Links tragen den Backend-Status (?status=extracted); die Ansicht nimmt beides an
+const STATUS_URL_VALUES = [...STATUS_FILTERS, 'extracted', 'confirmed', 'matched'] as const
+const SORT_FIELDS = ['created_at', 'invoice_date', 'supplier_name', 'invoice_number', 'gross_amount', 'extraction_status'] as const
+const SORT_ORDERS = ['asc', 'desc'] as const
+
 export function IncomingInvoicesPage() {
   const { t } = useTranslation()
 
-  // Filters
-  const [search, setSearch] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>(() => {
-    const urlStatus = new URLSearchParams(window.location.search).get('status')
-    return urlStatus ? backendStatusToFilter(urlStatus) : 'all'
-  })
-  const [showErrors, setShowErrors] = useState(true)
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [page, setPage] = useState(1)
+  // Filters - in der URL (?q=&status=&errors=&from=&to=&page=&sort=&order=), teilbar als Link
+  const [search, setSearch, debouncedSearch, setSearchNow] = useDebouncedUrlParam('q')
+  const [statusParam, setStatusFilter] = useUrlParam<string>('status', 'all', { allowed: STATUS_URL_VALUES })
+  const statusFilter = (STATUS_FILTERS as readonly string[]).includes(statusParam)
+    ? statusParam
+    : backendStatusToFilter(statusParam)
+  const [showErrors, setShowErrors] = useUrlBoolParam('errors', true)
+  const [dateFrom, setDateFrom] = useUrlParam<string>('from', '', { validate: isIsoDate })
+  const [dateTo, setDateTo] = useUrlParam<string>('to', '', { validate: isIsoDate })
+  const [page, setPage] = useUrlIntParam('page', 1)
 
-  // Sort (persisted)
-  const [sortBy, setSortBy] = usePersistedState('cm:incoming:sortBy', 'created_at')
-  const [sortOrder, setSortOrder] = usePersistedState('cm:incoming:sortOrder', 'desc')
+  // Sort (persisted, Link traegt sie mit)
+  const [sortBy, setSortBy] = usePersistedUrlParam<string>('sort', 'cm:incoming:sortBy', 'created_at', {
+    allowed: SORT_FIELDS,
+  })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<string>('order', 'cm:incoming:sortOrder', 'desc', {
+    allowed: SORT_ORDERS,
+  })
 
   // UI state
   const [searchParams, setSearchParams] = useSearchParams()
@@ -129,12 +138,6 @@ export function IncomingInvoicesPage() {
   const [uploadModalOpen, setUploadModalOpen] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<{ name: string; status: 'pending' | 'uploading' | 'done' | 'skipped' | 'error'; error?: string }[]>([])
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, done: false })
-
-  // Debounce search
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 300)
-    return () => clearTimeout(timer)
-  }, [search])
 
   // Debounce counterparty search
   useEffect(() => {
@@ -207,7 +210,7 @@ export function IncomingInvoicesPage() {
   }
 
   const clearFilters = () => {
-    setSearch('')
+    setSearchNow('')
     setStatusFilter('all')
     setShowErrors(true)
     setDateFrom('')

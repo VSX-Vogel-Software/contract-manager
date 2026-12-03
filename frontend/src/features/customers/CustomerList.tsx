@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, gql } from '@apollo/client'
 import { Link } from 'react-router-dom'
 import { Loader2, Search, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { usePersistedUrlParam, useUrlIntParam, useUrlParam } from '@/lib/useUrlParam'
 import { formatDateTime } from '@/lib/utils'
 import { HelpVideoButton } from '@/components/HelpVideoButton'
 import { MobileCard, MobileCardList } from '@/components/MobileCard'
@@ -62,17 +62,30 @@ interface CustomersData {
 
 type SortField = 'name' | 'isActive' | 'syncedAt'
 type SortOrder = 'asc' | 'desc'
+const SORT_FIELDS: readonly SortField[] = ['name', 'isActive', 'syncedAt']
+const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
 
 const PAGE_SIZE = 20
 
 export function CustomerList() {
   const { t } = useTranslation()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [page, setPage] = useState(1)
-  const [sortBy, setSortBy] = usePersistedState<SortField>('customers-sort-by', 'name')
-  const [sortOrder, setSortOrder] = usePersistedState<SortOrder>('customers-sort-order', 'asc')
-  const [showOnlyActive, setShowOnlyActive] = usePersistedState('customers-show-only-active', true)
+  // Suche, Filter, Seite und Sortierung in der URL (?q=&active=&page=&sort=&order=) - teilbar als Link
+  const [searchTerm, setSearchTerm] = useUrlParam<string>('q', '')
+  const [searchInput, setSearchInput] = useState(searchTerm)
+  useEffect(() => setSearchInput(searchTerm), [searchTerm])
+  const [page, setPage] = useUrlIntParam('page', 1)
+  const [sortBy, setSortBy] = usePersistedUrlParam<SortField>('sort', 'customers-sort-by', 'name', { allowed: SORT_FIELDS })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<SortOrder>('order', 'customers-sort-order', 'asc', {
+    allowed: SORT_ORDERS,
+  })
+  const [activeParam, setActiveParam] = usePersistedUrlParam<'true' | 'false'>(
+    'active',
+    'customers-show-only-active',
+    'true',
+    { allowed: ['true', 'false'] },
+  )
+  const showOnlyActive = activeParam === 'true'
+  const setShowOnlyActive = (v: boolean) => setActiveParam(v ? 'true' : 'false')
 
   const { data, loading, error } = useQuery<CustomersData>(CUSTOMERS_QUERY, {
     variables: {
@@ -93,7 +106,7 @@ export function CustomerList() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setSearchTerm(searchInput)
+    setSearchTerm(searchInput.trim())
     setPage(1)
   }
 

@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { useDebouncedUrlParam, usePersistedUrlParam, useUrlIntParam, useUrlParam } from '@/lib/useUrlParam'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, gql } from '@apollo/client'
@@ -381,6 +381,11 @@ interface GeneratedInvoice {
 }
 
 type SourceFilter = 'ALL' | 'IMPORTED' | 'GENERATED'
+const SOURCE_FILTERS: readonly SourceFilter[] = ['ALL', 'IMPORTED', 'GENERATED']
+const PAYMENT_STATUSES = ['ALL', 'PAID', 'UNPAID'] as const
+const UPLOAD_STATUSES = ['ALL', 'PENDING', 'UPLOADED'] as const
+const SORT_FIELDS = ['', 'invoiceNumber', 'invoiceDate', 'customerName', 'totalGross', 'totalAmount', 'overdueDays'] as const
+const SORT_ORDERS = ['asc', 'desc'] as const
 
 interface UnifiedRow {
   key: string
@@ -454,20 +459,27 @@ export function InvoiceList() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
 
-  // State
-  const [search, setSearch] = useState('')
-  // Entprellt: sonst je Tastendruck zwei Abfragen mit bis zu 1000 Zeilen
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 300)
-    return () => clearTimeout(timer)
-  }, [search])
-  const [sourceFilter, setSourceFilter] = usePersistedState<SourceFilter>('cm:invoiceList:sourceFilter', 'ALL')
-  const [paymentStatus, setPaymentStatus] = usePersistedState<string>('cm:invoiceList:paymentStatus', 'ALL')
-  const [uploadStatus, setUploadStatus] = useState<string>('ALL')
-  const [page, setPage] = useState(1)
-  const [sortField, setSortField] = usePersistedState<string | null>('cm:invoiceList:sortField', null)
-  const [sortOrder, setSortOrder] = usePersistedState<'asc' | 'desc'>('cm:invoiceList:sortOrder', 'desc')
+  // State - Suche, Filter, Seite und Sortierung stehen in der URL
+  // (?q=&source=&payment=&upload=&page=&sort=&order=), teilbar als Link
+  // Entprellt: sonst je Tastendruck zwei Abfragen mit bis zu 1000 Zeilen.
+  // In der URL steht der entprellte Wert (ohne neuen Verlaufseintrag je Tastendruck).
+  const [search, setSearch, debouncedSearch] = useDebouncedUrlParam('q')
+  const [sourceFilter, setSourceFilter] = usePersistedUrlParam<SourceFilter>('source', 'cm:invoiceList:sourceFilter', 'ALL', {
+    allowed: SOURCE_FILTERS,
+  })
+  const [paymentStatus, setPaymentStatus] = usePersistedUrlParam<string>('payment', 'cm:invoiceList:paymentStatus', 'ALL', {
+    allowed: PAYMENT_STATUSES,
+  })
+  const [uploadStatus, setUploadStatus] = useUrlParam<string>('upload', 'ALL', { allowed: UPLOAD_STATUSES })
+  const [page, setPage] = useUrlIntParam('page', 1)
+  const [sortFieldParam, setSortFieldParam] = usePersistedUrlParam<string>('sort', 'cm:invoiceList:sortField', '', {
+    allowed: SORT_FIELDS,
+  })
+  const sortField: string | null = sortFieldParam || null
+  const setSortField = (field: string | null) => setSortFieldParam(field ?? '')
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<'asc' | 'desc'>('order', 'cm:invoiceList:sortOrder', 'desc', {
+    allowed: SORT_ORDERS,
+  })
   const pageSize = 20
 
   // Modals

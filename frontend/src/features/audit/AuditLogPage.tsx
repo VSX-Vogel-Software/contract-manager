@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { isId, isIsoDate, useDebouncedUrlParam, usePersistedUrlParam, useUrlParam } from '@/lib/useUrlParam'
 import { useTranslation } from 'react-i18next'
 import { useQuery, gql } from '@apollo/client'
 import { Loader2, Filter, ChevronDown, Search } from 'lucide-react'
@@ -93,26 +92,30 @@ const ENTITY_TYPES = ['contract', 'contract_item', 'customer', 'product', 'invoi
 const ACTIONS = ['create', 'update', 'delete'] as const
 const PAGE_SIZE = 25
 
+/** Datum aus der URL (YYYY-MM-DD) als ISO-Zeitpunkt; ungueltig (z.B. 2026-13-45) = kein Filter. */
+function toIsoOrNull(day: string, time: string): string | null {
+  if (!day) return null
+  const d = new Date(day + time)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
 export function AuditLogPage() {
   const { t } = useTranslation()
-  const [entityTypeFilter, setEntityTypeFilter] = usePersistedState<string>('cm:auditLog:entityTypeFilter', '')
-  const [actionFilter, setActionFilter] = usePersistedState<string>('cm:auditLog:actionFilter', '')
-  const [userFilter, setUserFilter] = useState<string>('')
-  const [dateFrom, setDateFrom] = useState<string>('')
-  const [dateTo, setDateTo] = useState<string>('')
-  const [searchInput, setSearchInput] = useState<string>('')
-  const [searchQuery, setSearchQuery] = useState<string>('')
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      setSearchQuery(searchInput)
-    }, 300)
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-    }
-  }, [searchInput])
+  // Filter und Suche in der URL (?entity=&action=&user=&from=&to=&q=), teilbar als Link
+  const [entityTypeFilter, setEntityTypeFilter] = usePersistedUrlParam<string>(
+    'entity',
+    'cm:auditLog:entityTypeFilter',
+    '',
+    { allowed: ['', ...ENTITY_TYPES] },
+  )
+  const [actionFilter, setActionFilter] = usePersistedUrlParam<string>('action', 'cm:auditLog:actionFilter', '', {
+    allowed: ['', ...ACTIONS],
+  })
+  const [userFilter, setUserFilter] = useUrlParam<string>('user', '', { validate: isId })
+  const [dateFrom, setDateFrom] = useUrlParam<string>('from', '', { validate: isIsoDate })
+  const [dateTo, setDateTo] = useUrlParam<string>('to', '', { validate: isIsoDate })
+  // In der URL steht die entprellte Suche (ohne neuen Verlaufseintrag je Tastendruck)
+  const [searchInput, setSearchInput, searchQuery] = useDebouncedUrlParam('q')
 
   const { data: usersData } = useQuery<UsersData>(USERS_QUERY)
 
@@ -121,8 +124,8 @@ export function AuditLogPage() {
       entityType: entityTypeFilter || null,
       action: actionFilter || null,
       userId: userFilter ? parseInt(userFilter, 10) : null,
-      dateFrom: dateFrom ? new Date(dateFrom + 'T00:00:00').toISOString() : null,
-      dateTo: dateTo ? new Date(dateTo + 'T23:59:59').toISOString() : null,
+      dateFrom: toIsoOrNull(dateFrom, 'T00:00:00'),
+      dateTo: toIsoOrNull(dateTo, 'T23:59:59'),
       search: searchQuery || null,
       first: PAGE_SIZE,
       after: null,

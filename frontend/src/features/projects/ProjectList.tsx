@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { usePersistedState } from '@/lib/usePersistedState'
+import { usePersistedUrlParam } from '@/lib/useUrlParam'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, gql } from '@apollo/client'
@@ -133,6 +134,9 @@ type SortField =
   | 'psRatio'
 
 type SortOrder = 'asc' | 'desc'
+const SORT_FIELDS: readonly SortField[] = ['customer', 'contract', 'item', 'ocNumber', 'status', 'eta', 'hours', 'orderValue', 'psRatio']
+const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
+const STATUS_FILTERS = ['pending', 'delivered', 'all'] as const
 
 function itemLabel(item: DeliverableItem): string {
   return item.productName || item.description || ''
@@ -211,10 +215,28 @@ const DEFAULT_COLUMN_VISIBILITY: Record<ToggleableColumn, boolean> = {
 
 export function ProjectList() {
   const { t } = useTranslation()
-  const [statusFilter, setStatusFilter] = usePersistedState('cm:projectList:statusFilter', 'pending')
-  const [searchTerm, setSearchTerm] = usePersistedState('cm:projectList:search', '')
-  const [sortBy, setSortBy] = usePersistedState<SortField>('cm:projectList:sortBy', 'customer')
-  const [sortOrder, setSortOrder] = usePersistedState<SortOrder>('cm:projectList:sortOrder', 'asc')
+  // Status, Suche und Sortierung in der URL (?status=&q=&sort=&order=), teilbar als Link;
+  // ohne Parameter gilt wie bisher die zuletzt gewaehlte Einstellung
+  const [statusFilter, setStatusFilter] = usePersistedUrlParam<string>('status', 'cm:projectList:statusFilter', 'pending', {
+    allowed: STATUS_FILTERS,
+  })
+  // Gefiltert wird sofort (clientseitig), die URL zieht entprellt nach
+  const [urlSearch, setUrlSearch] = usePersistedUrlParam<string>('q', 'cm:projectList:search', '', { replace: true })
+  const [searchTerm, setSearchTerm] = useState(urlSearch)
+  useEffect(() => {
+    if (searchTerm === urlSearch) return
+    const timer = setTimeout(() => setUrlSearch(searchTerm), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm, urlSearch, setUrlSearch])
+  useEffect(() => {
+    setSearchTerm((cur) => (cur.trim() === urlSearch.trim() ? cur : urlSearch))
+  }, [urlSearch])
+  const [sortBy, setSortBy] = usePersistedUrlParam<SortField>('sort', 'cm:projectList:sortBy', 'customer', {
+    allowed: SORT_FIELDS,
+  })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<SortOrder>('order', 'cm:projectList:sortOrder', 'asc', {
+    allowed: SORT_ORDERS,
+  })
   const [columnVisibility, setColumnVisibility] = usePersistedState<Record<ToggleableColumn, boolean>>(
     'cm:projectList:columnVisibility',
     DEFAULT_COLUMN_VISIBILITY,

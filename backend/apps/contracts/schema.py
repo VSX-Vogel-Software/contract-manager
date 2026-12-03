@@ -23,6 +23,7 @@ from apps.products.models import Product
 from apps.products.schema import ProductType
 from .models import Contract, ContractComment, ContractItem, ContractAmendment, ContractItemPrice, ContractAttachment, ContractLink, ContractGroup, RevenueGoal, NewBusinessGoal, TimeTrackingProjectMapping, AutoLinkRule, Department, DepartmentServiceMapping, UserCostProfile, OrderConfirmation, calculate_arr_value
 from .order_confirmation_schema import OrderConfirmationType
+from .search import contract_search_q
 from .forecast_cache import (
     dict_to_forecast_result,
     forecast_result_to_dict,
@@ -3615,15 +3616,13 @@ class ContractQuery:
         if not include_deleted and status != "deleted":
             queryset = queryset.exclude(status=Contract.Status.DELETED)
 
-        # Search filter (by customer name, contract name, or NetSuite IDs)
-        if search:
-            queryset = queryset.filter(
-                Q(customer__name__icontains=search) |
-                Q(name__icontains=search) |
-                Q(netsuite_sales_order_number__icontains=search) |
-                Q(netsuite_contract_number__icontains=search) |
-                Q(po_number__icontains=search)
-            )
+        # Search filter (customer name, contract name, NetSuite IDs, PO,
+        # AB number, offer number). "PO 2026008" also finds po_number "2026008".
+        if page < 1:
+            page = 1
+        search_q = contract_search_q(search)
+        if search_q is not None:
+            queryset = queryset.filter(search_q)
 
         # Status filter (accounts for effective_status: active contracts
         # with end_date in the past are effectively "ended")
