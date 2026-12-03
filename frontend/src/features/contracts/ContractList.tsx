@@ -17,6 +17,7 @@ import {
   Lock,
 } from 'lucide-react'
 import { usePersistedState } from '@/lib/usePersistedState'
+import { usePersistedUrlParam, useUrlIntParam, useUrlParam } from '@/lib/useUrlParam'
 import { useAuth } from '@/lib/auth'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { HelpVideoButton } from '@/components/HelpVideoButton'
@@ -129,18 +130,34 @@ type SortOrder = 'asc' | 'desc'
 const PAGE_SIZE = 20
 
 const CONTRACT_STATUSES = ['draft', 'active', 'paused', 'cancelled', 'ended', 'deleted'] as const
+const SORT_FIELDS: readonly SortField[] = ['name', 'customer_name', 'status', 'start_date', 'end_date', 'arr', 'updated_at']
+const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
+// "all" steht in der URL fuer "alle Status", weil der Standard (ohne Parameter) "active" ist
+const STATUS_URL_VALUES = ['all', ...CONTRACT_STATUSES] as const
 
 export function ContractList() {
   const { t, i18n } = useTranslation()
   const { hasPermission } = useAuth()
   const canExport = hasPermission('contracts', 'export')
   const [searchParams, setSearchParams] = useSearchParams()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('active')
-  const [page, setPage] = useState(1)
-  const [sortBy, setSortBy] = usePersistedState<SortField>('contracts-sort-by', 'updated_at')
-  const [sortOrder, setSortOrder] = usePersistedState<SortOrder>('contracts-sort-order', 'desc')
+  // Suche, Status, Seite und Sortierung stehen in der URL (?q=&status=&page=&sort=&order=),
+  // damit sich jede Ansicht als Link teilen laesst
+  const [searchTerm, setSearchTerm] = useUrlParam<string>('q', '')
+  const [searchInput, setSearchInput] = useState(searchTerm)
+  const [statusParam, setStatusParam] = useUrlParam<string>('status', 'active', { allowed: STATUS_URL_VALUES })
+  const statusFilter = statusParam === 'all' ? '' : statusParam
+  const [page, setPage] = useUrlIntParam('page', 1)
+  const [sortBy, setSortBy] = usePersistedUrlParam<SortField>('sort', 'contracts-sort-by', 'updated_at', {
+    allowed: SORT_FIELDS,
+  })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<SortOrder>('order', 'contracts-sort-order', 'desc', {
+    allowed: SORT_ORDERS,
+  })
+
+  // Zurueck/Vor im Browser aendert q - das Eingabefeld zieht nach
+  useEffect(() => {
+    setSearchInput(searchTerm)
+  }, [searchTerm])
   const [showDates, setShowDates] = usePersistedState<boolean>('contracts-show-dates', false)
   const [piSortField, setPiSortField] = useState<'contractName' | 'customerName' | 'currentArr' | 'previousArr' | 'arrDiff'>('arrDiff')
   const [piSortOrder, setPiSortOrder] = useState<SortOrder>('desc')
@@ -231,23 +248,27 @@ export function ContractList() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setSearchTerm(searchInput)
+    setSearchTerm(searchInput.trim())
     setPage(1)
   }
 
   const handleStatusFilter = (status: string) => {
-    setStatusFilter(status)
+    setStatusParam(status === '' ? 'all' : status)
+    setPage(1)
+  }
+
+  const applySort = (field: SortField, order: SortOrder) => {
+    setSortBy(field)
+    setSortOrder(order)
     setPage(1)
   }
 
   const handleSort = (field: SortField) => {
     if (sortBy === field) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
+      applySort(field, sortOrder === 'asc' ? 'desc' : 'asc')
     } else {
-      setSortBy(field)
-      setSortOrder('asc')
+      applySort(field, 'asc')
     }
-    setPage(1)
   }
 
   const SortIcon = ({ field }: { field: SortField }) => {
@@ -457,14 +478,8 @@ export function ContractList() {
               ]}
               sortBy={sortBy}
               sortOrder={sortOrder}
-              onSortByChange={(field) => {
-                setSortBy(field)
-                setPage(1)
-              }}
-              onSortOrderChange={(order) => {
-                setSortOrder(order)
-                setPage(1)
-              }}
+              onSortByChange={(field) => applySort(field, sortOrder)}
+              onSortOrderChange={(order) => applySort(sortBy, order)}
             />
           )}
           <MobileCardList className="mt-4" data-testid="contracts-cards">

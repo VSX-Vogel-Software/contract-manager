@@ -474,7 +474,7 @@ def _areas() -> list[Area]:
                 id=str(p.id),
                 title=p.name,
                 subtitle=p.sku or None,
-                url=f"/products?search={quote(p.name)}",
+                url=f"/products?q={quote(p.name)}",
             ),
         ),
     ]

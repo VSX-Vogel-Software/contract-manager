@@ -285,7 +285,7 @@
     "total": "Contracts",
     "newContract": "New Contract",
     "createFirst": "Create your first contract",
-    "searchPlaceholder": "Search by customer, contract name, SO#, PO#...",
+    "searchPlaceholder": "Search by customer, contract name, SO#, PO#, OC#, offer#...",
     "allStatuses": "All statuses",
     "customer": "Customer",
     "statusLabel": "Status",

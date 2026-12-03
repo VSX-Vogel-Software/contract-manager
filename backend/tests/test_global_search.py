@@ -405,7 +405,7 @@ def test_urls_and_ids(tenant, data):
     cp = first("Stadtwerke", "counterparty")
     assert cp.url == f"/banking/counterparty/{data['counterparty'].id}"
     product = first("Backup", "product")
-    assert product.url == "/products?search=Backup%20%26%20Restore%20Service"
+    assert product.url == "/products?q=Backup%20%26%20Restore%20Service"
     invoice = first("T-RE-2026-0007", "invoice")
     assert invoice.url == f"/invoices/{data['invoices']['0007'].id}"
 

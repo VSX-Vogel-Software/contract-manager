@@ -1,5 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { usePersistedState } from '@/lib/usePersistedState'
+import {
+  isAmount,
+  isId,
+  isIsoDate,
+  isToken,
+  useDebouncedUrlParam,
+  usePersistedUrlParam,
+  useUrlBoolParam,
+  useUrlIntParam,
+  useUrlParam,
+} from '@/lib/useUrlParam'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, gql } from '@apollo/client'
@@ -324,6 +334,12 @@ interface BankTransaction {
 // --- Component ---
 
 const BANKING_TABS = ['transactions', 'counterparties'] as const
+const TX_SORT_FIELDS = ['date', 'counterparty', 'amount'] as const
+const CP_SORT_FIELDS = ['name', 'transactionCount', 'totalAmount', 'lastDate'] as const
+const SORT_ORDERS = ['asc', 'desc'] as const
+const DIRECTIONS = ['all', 'debit', 'credit'] as const
+const isAccountFilter = (v: string) => v === 'all' || isId(v)
+const isCostCenterFilter = (v: string) => v === 'all' || isToken(v)
 
 export function BankingPage() {
   const { t } = useTranslation()
@@ -334,14 +350,18 @@ export function BankingPage() {
   // Tab state
   const [activeTab, setActiveTab] = useUrlTab('tab', BANKING_TABS, 'transactions', { storageKey: 'cm:banking:activeTab' })
 
-  // Counterparty list state
-  const [cpSearch, setCpSearch] = useState('')
-  const [cpDebouncedSearch, setCpDebouncedSearch] = useState('')
-  const [cpDateFrom, setCpDateFrom] = useState('')
-  const [cpDateTo, setCpDateTo] = useState('')
-  const [cpSortBy, setCpSortBy] = usePersistedState<string>('cm:banking:cpSortBy', 'totalAmount')
-  const [cpSortOrder, setCpSortOrder] = usePersistedState<string>('cm:banking:cpSortOrder', 'desc')
-  const [cpPage, setCpPage] = useState(1)
+  // Filter, Suche, Sortierung und Seite beider Reiter stehen in der URL, teilbar als Link.
+  // Gegenparteien: ?cpq=&cpfrom=&cpto=&cpsort=&cporder=&cppage=
+  const [cpSearch, setCpSearch, cpDebouncedSearch] = useDebouncedUrlParam('cpq')
+  const [cpDateFrom, setCpDateFrom] = useUrlParam<string>('cpfrom', '', { validate: isIsoDate })
+  const [cpDateTo, setCpDateTo] = useUrlParam<string>('cpto', '', { validate: isIsoDate })
+  const [cpSortBy, setCpSortBy] = usePersistedUrlParam<string>('cpsort', 'cm:banking:cpSortBy', 'totalAmount', {
+    allowed: CP_SORT_FIELDS,
+  })
+  const [cpSortOrder, setCpSortOrder] = usePersistedUrlParam<string>('cporder', 'cm:banking:cpSortOrder', 'desc', {
+    allowed: SORT_ORDERS,
+  })
+  const [cpPage, setCpPage] = useUrlIntParam('cppage', 1)
   const cpPageSize = 50
 
   // Expanded transaction row
@@ -377,43 +397,39 @@ export function BankingPage() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Transaction filters
-  const [filterAccountId, setFilterAccountId] = useState<string>('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [amountMin, setAmountMin] = useState('')
-  const [amountMax, setAmountMax] = useState('')
-  const [direction, setDirection] = useState<string>('all')
-  const [filterCostCenterId, setFilterCostCenterId] = useState<string>('all')
-  const [unmatchedCredits, setUnmatchedCredits] = useState(false)
-  const [sortBy, setSortBy] = usePersistedState('cm:banking:sortBy', 'date')
-  const [sortOrder, setSortOrder] = usePersistedState('cm:banking:sortOrder', 'desc')
-  const [page, setPage] = useState(1)
+  // Buchungen: ?account=&q=&from=&to=&min=&max=&dir=&cc=&unmatched=&sort=&order=&page=
+  const [filterAccountId, setFilterAccountId] = useUrlParam<string>('account', 'all', { validate: isAccountFilter })
+  const [searchQuery, setSearchQuery, debouncedSearch, setSearchQueryNow] = useDebouncedUrlParam('q')
+  const [dateFrom, setDateFrom] = useUrlParam<string>('from', '', { validate: isIsoDate })
+  const [dateTo, setDateTo] = useUrlParam<string>('to', '', { validate: isIsoDate })
+  const [amountMinInput, setAmountMin, amountMin, setAmountMinNow] = useDebouncedUrlParam('min', { validate: isAmount })
+  const [amountMaxInput, setAmountMax, amountMax, setAmountMaxNow] = useDebouncedUrlParam('max', { validate: isAmount })
+  const [direction, setDirection] = useUrlParam<string>('dir', 'all', { allowed: DIRECTIONS })
+  const [filterCostCenterId, setFilterCostCenterId] = useUrlParam<string>('cc', 'all', { validate: isCostCenterFilter })
+  const [unmatchedCredits, setUnmatchedCredits] = useUrlBoolParam('unmatched', false)
+  const [sortBy, setSortBy] = usePersistedUrlParam<string>('sort', 'cm:banking:sortBy', 'date', { allowed: TX_SORT_FIELDS })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<string>('order', 'cm:banking:sortOrder', 'desc', {
+    allowed: SORT_ORDERS,
+  })
+  const [page, setPage] = useUrlIntParam('page', 1)
   const pageSize = 50
 
-  // Debounce search
+  // Seite bei Filterwechsel zuruecksetzen - nicht beim ersten Rendern, sonst
+  // ginge die Seite aus einem geteilten Link verloren
+  const txFilterKey = [filterAccountId, debouncedSearch, dateFrom, dateTo, amountMin, amountMax, direction, filterCostCenterId, unmatchedCredits].join('|')
+  const prevTxFilterKey = useRef(txFilterKey)
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300)
-    return () => clearTimeout(timer)
-  }, [searchQuery])
-
-  // Debounce counterparty search
-  useEffect(() => {
-    const timer = setTimeout(() => setCpDebouncedSearch(cpSearch), 300)
-    return () => clearTimeout(timer)
-  }, [cpSearch])
-
-  // Reset page on filter change
-  useEffect(() => {
+    if (prevTxFilterKey.current === txFilterKey) return
+    prevTxFilterKey.current = txFilterKey
     setPage(1)
-  }, [filterAccountId, debouncedSearch, dateFrom, dateTo, amountMin, amountMax, direction, filterCostCenterId, unmatchedCredits])
+  }, [txFilterKey, setPage])
 
-  // Reset counterparty page on filter change
+  const prevCpSearch = useRef(cpDebouncedSearch)
   useEffect(() => {
+    if (prevCpSearch.current === cpDebouncedSearch) return
+    prevCpSearch.current = cpDebouncedSearch
     setCpPage(1)
-  }, [cpDebouncedSearch])
+  }, [cpDebouncedSearch, setCpPage])
 
   // Track target transaction from URL
   const [targetTxId, setTargetTxId] = useState<number | null>(() => {
@@ -426,12 +442,11 @@ export function BankingPage() {
     if (targetTxId) {
       // Reset all filters so centerOnId can find the transaction
       setFilterAccountId('all')
-      setSearchQuery('')
-      setDebouncedSearch('')
+      setSearchQueryNow('')
       setDateFrom('')
       setDateTo('')
-      setAmountMin('')
-      setAmountMax('')
+      setAmountMinNow('')
+      setAmountMaxNow('')
       setDirection('all')
       setFilterCostCenterId('all')
       setUnmatchedCredits(false)
@@ -728,11 +743,11 @@ export function BankingPage() {
 
   const clearFilters = () => {
     setFilterAccountId('all')
-    setSearchQuery('')
+    setSearchQueryNow('')
     setDateFrom('')
     setDateTo('')
-    setAmountMin('')
-    setAmountMax('')
+    setAmountMinNow('')
+    setAmountMaxNow('')
     setDirection('all')
     setUnmatchedCredits(false)
     setFilterCostCenterId('all')
@@ -1295,7 +1310,7 @@ export function BankingPage() {
                 {t('banking.amountMin')}
               </label>
               <CurrencyInput
-                value={amountMin}
+                value={amountMinInput}
                 onChange={setAmountMin}
                 className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
@@ -1305,7 +1320,7 @@ export function BankingPage() {
                 {t('banking.amountMax')}
               </label>
               <CurrencyInput
-                value={amountMax}
+                value={amountMaxInput}
                 onChange={setAmountMax}
                 className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />

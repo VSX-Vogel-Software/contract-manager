@@ -285,7 +285,7 @@
     "total": "Verträge",
     "newContract": "Neuer Vertrag",
     "createFirst": "Erstellen Sie Ihren ersten Vertrag",
-    "searchPlaceholder": "Nach Kunde, Vertragsname, SO-Nr., Bestellnr. suchen...",
+    "searchPlaceholder": "Nach Kunde, Vertragsname, SO-, Bestell-, AB- oder Angebotsnr. suchen...",
     "allStatuses": "Alle Status",
     "customer": "Kunde",
     "statusLabel": "Status",

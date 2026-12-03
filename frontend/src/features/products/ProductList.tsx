@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, gql } from '@apollo/client'
 import { Loader2, Search, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
-import { usePersistedState } from '@/lib/usePersistedState'
+import { usePersistedUrlParam, useUrlBoolParam, useUrlIntParam, useUrlParam } from '@/lib/useUrlParam'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatCurrency } from '@/lib/utils'
 import { HelpVideoButton } from '@/components/HelpVideoButton'
@@ -97,6 +96,9 @@ interface ProductsData {
 
 type SortField = 'name' | 'sku' | 'price' | 'isActive' | 'syncedAt' | 'revenueType'
 type SortOrder = 'asc' | 'desc'
+const SORT_FIELDS: readonly SortField[] = ['name', 'sku', 'price', 'isActive', 'syncedAt', 'revenueType']
+const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
+const REVENUE_TYPE_FILTERS = ['recurring', 'advanced_development', 'training_implementation', 'unclassified'] as const
 
 const PAGE_SIZE = 20
 
@@ -114,23 +116,22 @@ export function ProductList() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
   const canEditProducts = hasPermission('products', 'write')
-  // ?search= aus der globalen Suche (Produkt-Treffer) uebernehmen
-  const [searchParams] = useSearchParams()
-  const urlSearch = searchParams.get('search') ?? ''
-  const [searchTerm, setSearchTerm] = useState(urlSearch)
-  const [searchInput, setSearchInput] = useState(urlSearch)
-  const [page, setPage] = useState(1)
-  // Neuer Treffer aus der globalen Suche, waehrend die Liste schon offen ist
-  useEffect(() => {
-    if (!urlSearch) return
-    setSearchInput(urlSearch)
-    setSearchTerm(urlSearch)
-    setPage(1)
-  }, [urlSearch])
-  const [showInactive, setShowInactive] = useState(false)
-  const [revenueTypeFilter, setRevenueTypeFilter] = useState<string>('')
-  const [sortBy, setSortBy] = usePersistedState<SortField>('products-sort-by', 'name')
-  const [sortOrder, setSortOrder] = usePersistedState<SortOrder>('products-sort-order', 'asc')
+  // Suche, Filter, Seite und Sortierung in der URL (?q=&revenueType=&inactive=&page=&sort=&order=),
+  // teilbar als Link; die globale Suche verlinkt Produkt-Treffer als ?q=. ?search= bleibt fuer alte Links.
+  const [qParam, setSearchTerm] = useUrlParam<string>('q', '')
+  const [legacySearch, setLegacySearch] = useUrlParam<string>('search', '')
+  const searchTerm = qParam || legacySearch
+  const [searchInput, setSearchInput] = useState(searchTerm)
+  useEffect(() => setSearchInput(searchTerm), [searchTerm])
+  const [page, setPage] = useUrlIntParam('page', 1)
+  const [showInactive, setShowInactive] = useUrlBoolParam('inactive', false)
+  const [revenueTypeFilter, setRevenueTypeFilter] = useUrlParam<string>('revenueType', '', {
+    allowed: REVENUE_TYPE_FILTERS,
+  })
+  const [sortBy, setSortBy] = usePersistedUrlParam<SortField>('sort', 'products-sort-by', 'name', { allowed: SORT_FIELDS })
+  const [sortOrder, setSortOrder] = usePersistedUrlParam<SortOrder>('order', 'products-sort-order', 'asc', {
+    allowed: SORT_ORDERS,
+  })
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
 
   const [setProductRevenueType] = useMutation(SET_PRODUCT_REVENUE_TYPE)
@@ -149,7 +150,8 @@ export function ProductList() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setSearchTerm(searchInput)
+    setSearchTerm(searchInput.trim())
+    setLegacySearch('')
     setPage(1)
   }
 
